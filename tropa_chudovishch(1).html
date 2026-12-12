@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Ведьмак: Тропа Чудовищ</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101510;color:#f2ead8;font-family:Georgia,serif}
+#game{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;inset:12px 12px auto;pointer-events:none;display:flex;justify-content:space-between;gap:12px;text-shadow:0 2px 3px #000}
+.panel{background:#10170fdb;border:1px solid #8a7950;border-radius:9px;padding:9px 12px;max-width: min(390px,58vw);font-size:14px}
+.bar{height:8px;background:#382c27;border:1px solid #79644b;border-radius:8px;margin:4px 0 7px;overflow:hidden}.fill{height:100%;background:#a52d25;width:100%}.stamina{background:#c59a36}
+#quest{position:fixed;top:118px;left:12px;max-width:260px;pointer-events:none}
+#hint{position:fixed;bottom:110px;left:50%;transform:translateX(-50%);background:#10170fe8;border:1px solid #8a7950;border-radius:8px;padding:8px 12px;font-size:14px;display:none;pointer-events:none;text-align:center}
+#controls{position:fixed;inset:auto 12px 14px;display:flex;justify-content:space-between;align-items:end;gap:8px}
+.pad{display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(2,42px);gap:4px}
+button{color:#f5e8c9;background:#263022eF;border:1px solid #9a8457;border-radius:8px;padding:10px;font: bold 14px Georgia;min-width:42px;touch-action:none}
+.pad button{padding:4px}.actions{display:grid;grid-template-columns:repeat(2,auto);gap:6px}
+#dialog{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(90vw,440px);background:#171d15;border:2px solid #a68a50;border-radius:12px;padding:18px;box-shadow:0 10px 40px #000}
+#dialog button{margin-top:12px}
+#mobileNote{position:fixed;bottom:6px;left:50%;transform:translateX(-50%);font:11px Arial;color:#c5b99c;opacity:.7;pointer-events:none}
+@media(min-width:800px){#controls{opacity:.82}.panel{font-size:16px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div class="panel"><b>ВЕДЬМАК: ТРОПА ЧУДОВИЩ</b><div>Здоровье</div><div class="bar"><div id="hp" class="fill"></div></div><div>Выносливость</div><div class="bar"><div id="sp" class="fill stamina"></div></div><div id="level">Уровень 1 · Опыт 0/100</div></div>
+ <div class="panel" id="status">Стальной меч · День<br>Золото: 0</div>
+</div>
+<div class="panel" id="quest"> <b>Задание</b><br><span id="questText">Поговори со старостой у деревни.</span></div>
+<div id="hint"></div>
+<div id="controls">
+ <div class="pad">
+  <span></span><button data-key="w">▲</button><span></span>
+  <button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button>
+ </div>
+ <div class="actions">
+  <button id="attack">Удар</button><button id="igni">Игни</button>
+  <button id="quen">Квен</button><button id="interact">Действие</button>
+ </div>
+</div>
+<div id="mobileNote">На компьютере: WASD — движение, мышь — поворот, E — действие, пробел — удар</div>
+<div id="dialog"><h2 id="dtitle">Староста</h2><p id="dtext"></p><button id="dclose">Продолжить</button></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(()=> {
+const canvas=document.querySelector('#game');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9ca78a);scene.fog=new THREE.Fog(0x9ca78a,24,85);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,150);
+scene.add(new THREE.HemisphereLight(0xcbd8e8,0x39402a,2));
+const sun=new THREE.DirectionalLight(0xffe2ad,2.1);sun.position.set(-15,25,12);sun.castShadow=true;scene.add(sun);
+const mat=(c,r=.9)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(180,180),mat(0x536044));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const path=new THREE.Mesh(new THREE.PlaneGeometry(7,100),mat(0x8b7957));path.rotation.x=-Math.PI/2;path.position.set(0,.015,-28);scene.add(path);
+function box(x,y,z,sx,sy,sz,color){let m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat(color));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);return m}
+function tree(x,z){let t=new THREE.Group();let trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.28,2,7),mat(0x493323));trunk.position.y=1;t.add(trunk);let crown=new THREE.Mesh(new THREE.ConeGeometry(1.25,3,7),mat(0x263e29));crown.position.y=3;t.add(crown);t.position.set(x,0,z);scene.add(t)}
+for(let i=0;i<75;i++){let x=(Math.random()-.5)*95,z=(Math.random()-.5)*100;if(Math.abs(x)>7||z>12)tree(x,z)}
+// Village buildings
+function house(x,z,c){box(x,1.4,z,6,2.8,5,c);let roof=new THREE.Mesh(new THREE.ConeGeometry(4.5,2.3,4),mat(0x49342b));roof.rotation.y=Math.PI/4;roof.position.set(x,3.8,z);roof.castShadow=true;scene.add(roof);box(x,1,z-2.54,1.1,2,.08,0x302018)}
+house(-10,-5,0x806344);house(10,-8,0x746044);house(-11,7,0x6b5940);
+for(let i=0;i<7;i++){let x=-5+i*1.7;box(x,.5,2,.7,1,.7,0x72583c)}
+// Player
+const player=new THREE.Group();scene.add(player);
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.42,.9,4,8),mat(0x303b3c));body.position.y=1;body.castShadow=true;player.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.28,12,10),mat(0xd0b18c));head.position.y=1.75;player.add(head);
+const hair=new THREE.Mesh(new THREE.SphereGeometry(.3,10,8),mat(0xd0d0c2));hair.position.set(0,1.9,-.03);player.add(hair);
+const sword=box(0,1.1,.58,.09,.9,.09,0xb8bec0);sword.rotation.x=-.3;player.add(sword);
+player.position.set(0,0,9);
+function makeNpc(x,z){let g=new THREE.Group();let b=new THREE.Mesh(new THREE.CapsuleGeometry(.4,.8,4,8),mat(0x8a633e));b.position.y=.9;g.add(b);let h=new THREE.Mesh(new THREE.SphereGeometry(.28,10,8),mat(0xcba982));h.position.y=1.65;g.add(h);g.position.set(x,0,z);scene.add(g);return g}
+const elder=makeNpc(2,0);
+function monster(x,z,boss=false){let g=new THREE.Group();let color=boss?0x49304b:0x39483b;let b=new THREE.Mesh(new THREE.SphereGeometry(boss?1.15:.72,12,10),mat(color));b.position.y=boss?1.2:.8;g.add(b);for(let s of [-1,1]){let eye=new THREE.Mesh(new THREE.SphereGeometry(.1),mat(0xff392c));eye.position.set(s*.28,boss?1.45:1.02,.58);g.add(eye)}g.position.set(x,0,z);scene.add(g);return {g,hp:boss?120:45,max:boss?120:45,boss,alive:true}}
+let enemies=[monster(-8,-27),monster(8,-33),monster(1,-43),monster(0,-58,true)];
+const herbs=[[-3,-13],[4,-19],[-6,-22]].map(([x,z])=>{let h=new THREE.Mesh(new THREE.OctahedronGeometry(.35),mat(0x9cbd56));h.position.set(x,.45,z);scene.add(h);return h});
+let hp=100,sp=100,xp=0,level=1,gold=0,herbCount=0,quest=0,shield=0,lastAttack=0,keys={};
+const hpEl=document.querySelector('#hp'),spEl=document.querySelector('#sp'),levelEl=document.querySelector('#level'),questText=document.querySelector('#questText'),hint=document.querySelector('#hint');
+function updateHud(){hpEl.style.width=hp+'%';spEl.style.width=sp+'%';levelEl.textContent=`Уровень ${level} · Опыт ${xp}/100`;document.querySelector('#status').innerHTML=`Стальной меч · День<br>Золото: ${gold} · Травы: ${herbCount}`}
+function say(title,text){document.querySelector('#dtitle').textContent=title;document.querySelector('#dtext').textContent=text;document.querySelector('#dialog').style.display='block'}
+document.querySelector('#dclose').onclick=()=>document.querySelector('#dialog').style.display='none';
+function near(a,b,d=3){return a.position.distanceTo(b.position)<d}
+function interact(){if(near(player,elder,3)){if(quest===0){quest=1;questText.textContent='Собери 3 лечебные травы в лесу.';say('Староста','У леса появились чудовища. Собери три лечебные травы — они пригодятся в пути.')}else if(quest===1){say('Староста','Ищи травы среди деревьев. Они светятся зелёным.')}else if(quest===2){quest=3;questText.textContent='Победи чудовище у старой дороги.';say('Староста','Теперь отправляйся по дороге и очисти её от чудовищ. Будь осторожен!')}else say('Староста','Дорога должна быть безопасной. Не подпускай чудовищ близко.');return}
+for(let h of herbs)if(h.visible&&near(player,h,2.5)){h.visible=false;herbCount++;if(herbCount>=3&&quest===1){quest=2;questText.textContent='Вернись к старосте.'}say('Травы',`Ты собрал лечебную траву. Всего: ${herbCount}/3.`);return}
+let e=enemies.find(e=>e.alive&&near(player,e.g,3));if(e){say('Чудовище',e.boss?'Перед тобой вожак стаи. Он очень опасен!':'Чудовище рычит и готовится к атаке.');return}
+hint.style.display='block';hint.textContent='Здесь пока нечего делать.';setTimeout(()=>hint.style.display='none',1200)}
+function attack(){let now=performance.now();if(now-lastAttack<550)return;lastAttack=now;let e=enemies.find(e=>e.alive&&near(player,e.g,3.4));if(e){e.hp-=e.boss?18:28;if(e.hp<=0){e.alive=false;scene.remove(e.g);xp+=e.boss?80:30;gold+=e.boss?50:10;if(xp>=100){level++;xp-=100;hp=Math.min(100,hp+25)}if(e.boss){questText.textContent='Победа! Дорога очищена.';say('Победа','Ты одолел вожака чудовищ и очистил тропу!')}updateHud()}}else{hint.textContent='Ты промахнулся.';hint.style.display='block';setTimeout(()=>hint.style.display='none',700)}}
+function igni(){if(sp<18)return;sp-=18;enemies.forEach(e=>{if(e.alive&&near(player,e.g,5)){e.hp-=18;if(e.hp<=0){e.alive=false;scene.remove(e.g);xp+=30;gold+=10}}});updateHud()}
+function quen(){if(sp>=15){sp-=15;shield=5;updateHud();say('Квен','Защитный знак активен на несколько секунд.')}} 
+document.querySelector('#attack').onclick=attack;document.querySelector('#igni').onclick=igni;document.querySelector('#quen').onclick=quen;document.querySelector('#interact').onclick=interact;
+window.addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='e')interact();if(e.code==='Space')attack();if(e.key.toLowerCase()==='q')igni();if(e.key.toLowerCase()==='r')quen()});
+window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+document.querySelectorAll('[data-key]').forEach(b=>{let k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
+let yaw=0,drag=false,lastX=0;canvas.addEventListener('pointerdown',e=>{drag=true;lastX=e.clientX});window.addEventListener('pointerup',()=>drag=false);window.addEventListener('pointermove',e=>{if(drag&&e.pointerType==='mouse'){yaw-=(e.clientX-lastX)*.006;lastX=e.clientX}});
+let clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);let move=new THREE.Vector3((keys.d?1:0)-(keys.a?1:0),0,(keys.s?1:0)-(keys.w?1:0));if(move.length()>0){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);player.position.addScaledVector(move,dt*5);player.rotation.y=Math.atan2(move.x,move.z)}player.position.x=THREE.MathUtils.clamp(player.position.x,-42,42);player.position.z=THREE.MathUtils.clamp(player.position.z,-72,22);
+sp=Math.min(100,sp+dt*5);if(shield>0)shield-=dt;
+enemies.forEach(e=>{if(!e.alive)return;let dist=e.g.position.distanceTo(player.position);if(dist<13){let dir=player.position.clone().sub(e.g.position);dir.y=0;dir.normalize();e.g.position.addScaledVector(dir,dt*(e.boss?1.7:1.25));if(dist<1.8&&Math.random()<dt*.55){if(shield<=0)hp=Math.max(0,hp-(e.boss?10:5));updateHud();if(hp<=0){hp=100;player.position.set(0,0,9);say('Передышка','Ты отступил в деревню и восстановил силы.')}}}});
+camera.position.set(player.position.x+Math.sin(yaw)*8,player.position.y+5.5,player.position.z+Math.cos(yaw)*8);camera.lookAt(player.position.x,1.1,player.position.z-1);
+renderer.render(scene,camera)}
+window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+updateHud();animate();
+})();
+</script>
+</body></html>
